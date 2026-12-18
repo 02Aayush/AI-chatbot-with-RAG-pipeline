@@ -1,19 +1,29 @@
 """Shared RAG logic: used by both the CLI (connect_memory_with_llm.py) and the UI (medibot.py)."""
 import os
+import re
 
 from dotenv import load_dotenv
 from langchain_huggingface import HuggingFaceEmbeddings, HuggingFaceEndpoint
 from langchain_community.vectorstores import FAISS
+from langchain_community.retrievers import BM25Retriever
+from langchain_community.cross_encoders import HuggingFaceCrossEncoder
 from langchain_core.prompts import ChatPromptTemplate
 from langchain.chains import create_retrieval_chain
 from langchain.chains.combine_documents import create_stuff_documents_chain
+from langchain.retrievers import EnsembleRetriever, ContextualCompressionRetriever
+from langchain.retrievers.document_compressors import CrossEncoderReranker
 
 load_dotenv()
 
 # ---------- settings (one place to change them) ----------
 DB_FAISS_PATH = "vectorstore/db_faiss"
 EMBEDDING_MODEL = "sentence-transformers/all-MiniLM-L6-v2"   # must match create_memory_for_llm.py
-TOP_K = 3                                                     # how many chunks to retrieve
+RERANK_MODEL = "cross-encoder/ms-marco-MiniLM-L-6-v2"        # scores (question, chunk) pairs
+TOP_K = 3                                                     # chunks that finally go to the LLM
+FETCH_K = 10                                                  # candidates each retriever brings before reranking
+
+RETRIEVAL_MODES = ["advanced", "naive"]
+DEFAULT_MODE = os.environ.get("RETRIEVAL_MODE", "advanced").lower()
 
 PROVIDERS = ["groq", "claude", "huggingface"]
 DEFAULT_PROVIDER = os.environ.get("LLM_PROVIDER", "groq").lower()
@@ -37,7 +47,32 @@ def load_vectorstore():
     return FAISS.load_local(DB_FAISS_PATH, embedding_model, allow_dangerous_deserialization=True)
 
 
-# ---------- step 2: the LLM ----------
+# ---------- step 2: the retriever (naive or advanced) ----------
+def tokenize(text):
+    """Lowercase words only, so 'Diabetes,' and 'diabetes' count as the same word for BM25."""
+    return re.findall(r"\w+", text.lower())
+
+
+def build_retriever(vectorstore, mode="advanced", k=TOP_K):
+    """naive    = FAISS meaning-search only, top k.
+    advanced = (BM25 keywords + FAISS meaning) fused, then a cross-encoder re-ranks and keeps top k."""
+    if mode == "naive":
+        return vectorstore.as_retriever(search_kwargs={"k": k})
+
+    # 1. two different searchers, each brings FETCH_K candidates
+    dense = vectorstore.as_retriever(search_kwargs={"k": FETCH_K})
+    all_chunks = list(vectorstore.docstore._dict.values())   # the same 7080 chunks FAISS holds
+    keyword = BM25Retriever.from_documents(all_chunks, k=FETCH_K, preprocess_func=tokenize)
+
+    # 2. merge both lists with Reciprocal Rank Fusion (duplicates collapse into one)
+    hybrid = EnsembleRetriever(retrievers=[keyword, dense], weights=[0.5, 0.5])
+
+    # 3. a cross-encoder reads question + each candidate together and keeps the best k
+    reranker = CrossEncoderReranker(model=HuggingFaceCrossEncoder(model_name=RERANK_MODEL), top_n=k)
+    return ContextualCompressionRetriever(base_compressor=reranker, base_retriever=hybrid)
+
+
+# ---------- step 3: the LLM ----------
 def load_llm(provider):
     """Return a LangChain model for 'groq', 'claude' or 'huggingface'."""
     if provider == "groq":
@@ -68,10 +103,9 @@ def load_llm(provider):
     raise ValueError(f"Unknown provider '{provider}'. Use one of {PROVIDERS}.")
 
 
-# ---------- step 3: wire retriever + prompt + LLM into one chain ----------
-def build_rag_chain(vectorstore, llm, k=TOP_K):
-    """question -> retrieve k chunks -> fill prompt -> LLM -> answer."""
-    retriever = vectorstore.as_retriever(search_kwargs={"k": k})
+# ---------- step 4: wire retriever + prompt + LLM into one chain ----------
+def build_rag_chain(retriever, llm):
+    """question -> retriever -> fill prompt -> LLM -> answer."""
     prompt = ChatPromptTemplate.from_messages([
         ("system", SYSTEM_PROMPT),
         ("human", "{input}"),
@@ -80,7 +114,7 @@ def build_rag_chain(vectorstore, llm, k=TOP_K):
     return create_retrieval_chain(retriever, answer_chain)     # runs the retriever first
 
 
-# ---------- step 4: ask a question ----------
+# ---------- step 5: ask a question ----------
 def ask(chain, question):
     """Run the chain and return (answer_text, list_of_sources)."""
     result = chain.invoke({"input": question})
