@@ -5,7 +5,7 @@ basic loop *retrieve → augment prompt → generate*. Roughly, they evolve like
 
 ```mermaid
 flowchart LR
-    N[Naive RAG<br/>⬅ this project] --> A[Advanced RAG<br/>better retrieval]
+    N[Naive RAG<br/>v0.1–v0.2] --> A[Advanced RAG<br/>⬅ this project now]
     A --> M[Modular RAG<br/>swappable pieces]
     M --> AG[Agentic RAG<br/>LLM decides the flow]
     A -.-> C[Conversational RAG]
@@ -15,7 +15,7 @@ flowchart LR
     M -.-> MM[Multimodal RAG]
 ```
 
-## 1. Naive (vanilla) RAG — ✅ *this project*
+## 1. Naive (vanilla) RAG — ✅ *where this project started (still available as `RETRIEVAL_MODE=naive`)*
 **Idea:** embed the question, take top-k similar chunks, stuff them into a prompt, generate.
 **Good for:** prototypes, small clean corpora. **Weak at:** vague questions, keyword-heavy
 queries (drug names, codes), multi-hop questions, follow-ups.
@@ -25,7 +25,7 @@ flowchart LR
     Q[Question] --> E[Embed] --> R[Top-k vector search] --> P[Stuff into prompt] --> L[LLM] --> A[Answer]
 ```
 
-## 2. Advanced RAG
+## 2. Advanced RAG — 🟡 *this project now (retrieval + post-retrieval done; pre-retrieval not yet)*
 Adds optimisations **before**, **during** and **after** retrieval.
 
 ```mermaid
@@ -112,9 +112,10 @@ using vision-capable models.
 
 | Level | Status |
 |---|---|
-| Naive RAG | ✅ done |
-| Advanced RAG (hybrid, rerank, better chunks, citations) | ⬜ next — biggest quality gain per hour |
-| Conversational RAG | ⬜ comes with the Streamlit chat UI |
-| Evaluation | ⬜ needed before you can claim any improvement |
+| Naive RAG + Streamlit UI + citations | ✅ done (v0.1, v0.2) |
+| Advanced RAG: hybrid BM25 + dense, cross-encoder rerank | ✅ done (Stage 2A, v0.3) |
+| Conversational RAG (history-aware retriever) + streaming | ⏭️ next (Stage 2B) |
+| Evaluation | ⬜ Stage 3 — needed before claiming any improvement |
+| Advanced RAG: better chunking, embeddings, query rewriting | ⬜ Stage 2C, measured with Stage 3 |
 | Corrective / Agentic RAG (LangGraph) | ⬜ "industry-level" stage |
 | GraphRAG / Multimodal | ⬜ optional specialisations |

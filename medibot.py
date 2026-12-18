@@ -1,7 +1,8 @@
 """MediBot: Streamlit chat UI over the RAG chain. Run with:  streamlit run medibot.py"""
 import streamlit as st
 
-from rag_core import PROVIDERS, DEFAULT_PROVIDER, load_vectorstore, load_llm, build_rag_chain, ask
+from rag_core import (PROVIDERS, DEFAULT_PROVIDER, RETRIEVAL_MODES, DEFAULT_MODE,
+                      load_vectorstore, build_retriever, load_llm, build_rag_chain, ask)
 
 st.set_page_config(page_title="MediBot", page_icon="🩺")
 
@@ -12,9 +13,14 @@ def get_vectorstore():
     return load_vectorstore()
 
 
+@st.cache_resource(show_spinner="Preparing the retriever...")
+def get_retriever(mode):
+    return build_retriever(get_vectorstore(), mode)
+
+
 @st.cache_resource(show_spinner=False)
-def get_chain(provider):
-    return build_rag_chain(get_vectorstore(), load_llm(provider))
+def get_chain(provider, mode):
+    return build_rag_chain(get_retriever(mode), load_llm(provider))
 
 
 # ---------- small UI helper ----------
@@ -33,6 +39,8 @@ def main():
 
     with st.sidebar:
         provider = st.selectbox("LLM provider", PROVIDERS, index=PROVIDERS.index(DEFAULT_PROVIDER))
+        mode = st.selectbox("Retrieval", RETRIEVAL_MODES, index=RETRIEVAL_MODES.index(DEFAULT_MODE),
+                            help="naive = FAISS only. advanced = BM25 + FAISS, then cross-encoder rerank.")
         if st.button("Clear chat"):
             st.session_state.messages = []
 
@@ -57,7 +65,7 @@ def main():
     with st.chat_message("assistant"):
         try:
             with st.spinner("Searching the encyclopedia..."):
-                answer, sources = ask(get_chain(provider), question)
+                answer, sources = ask(get_chain(provider, mode), question)
         except Exception as e:
             st.error(f"Could not get an answer: {e}")
             return

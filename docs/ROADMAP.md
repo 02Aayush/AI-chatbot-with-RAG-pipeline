@@ -1,42 +1,66 @@
 # Roadmap — from learning project to industry-grade RAG
 
-Each stage builds on the previous one and teaches a distinct skill. Do one feature per git
-branch / PR and record the evaluation score in the PR description once Stage 3 exists.
+Each stage builds on the previous one and teaches a distinct skill. Workflow: one feature per
+branch → PR into `main` → merge → tag. Once Stage 3 exists, put the eval scores in every PR.
 
 ```mermaid
 flowchart LR
-    S1[Stage 1<br/>Finish draw.io<br/>Streamlit chat] --> S2[Stage 2<br/>Advanced RAG]
-    S2 --> S3[Stage 3<br/>Evaluation &<br/>observability]
-    S3 --> S4[Stage 4<br/>Production<br/>engineering]
+    S0[v0.1<br/>Naive RAG CLI] --> S1[Stage 1 ✅<br/>Streamlit chat<br/>v0.2]
+    S1 --> S2A[Stage 2A ✅<br/>Hybrid + rerank<br/>v0.3]
+    S2A --> S2B[Stage 2B<br/>Conversational<br/>+ streaming]
+    S2B --> S3[Stage 3<br/>Evaluation &<br/>observability]
+    S3 --> S2C[Stage 2C<br/>Chunking &<br/>embeddings]
+    S2C --> S4[Stage 4<br/>Production<br/>engineering]
     S4 --> S5[Stage 5<br/>Agentic, secure,<br/>deployed]
 ```
 
-## Stage 1 — Finish the drawn architecture (Phase 3)
+| Tag | Stage | Branch | Status |
+|---|---|---|---|
+| `v0.1-naive-rag` | Naive RAG (CLI), Groq/Claude switch, docs | — | ✅ done |
+| `v0.2-naive-rag-ui` | Stage 1: Streamlit UI, `rag_core.py` refactor, citations | `feat/streamlit-ui` | ✅ done |
+| `v0.3-hybrid-rerank` | Stage 2A: BM25 + FAISS hybrid, cross-encoder rerank | `feat/hybrid-rerank` | ✅ code done (tag after merge) |
+| `v0.4-conversational` | Stage 2B: follow-up questions, streaming | `feat/conversational` | ⏭️ next |
+| `v0.5-eval` | Stage 3: golden set + metrics | `feat/eval` | planned |
+
+## Stage 1 — Finish the drawn architecture (Phase 3) ✅
 *Skill: building a usable LLM app.*
-- `medibot.py` Streamlit chat (`st.chat_input`, `st.chat_message`, `st.session_state` history).
-- Cache the vector store & LLM (`@st.cache_resource`) so they load once.
-- Clean citations: "Source: Gale Encyclopedia, p. 412" instead of raw `Document` objects.
-- Sidebar: provider switch (Groq ↔ Claude), top-k slider.
-- Medical disclaimer banner.
-- Refactor shared code into functions (`load_vectorstore()`, `build_chain()`), add a `main()`.
-- Replace deprecated `RetrievalQA` with `create_retrieval_chain` / LCEL.
+- ✅ `medibot.py` Streamlit chat (`st.chat_input`, `st.chat_message`, `st.session_state` history).
+- ✅ Vector store and chains cached with `@st.cache_resource`.
+- ✅ Clean citations ("file, p. 412" plus a snippet) instead of raw `Document` objects.
+- ✅ Sidebar provider switch (Groq ↔ Claude ↔ HF), Clear chat button.
+- ✅ Medical disclaimer.
+- ✅ Shared logic moved to `rag_core.py`; the CLI became an interactive loop with `main()`.
+- ✅ Deprecated `RetrievalQA` replaced with `create_retrieval_chain` + `create_stuff_documents_chain`.
+- ⏸️ Moved later: a top-k slider (comes with eval, so changes can be measured).
 
 ## Stage 2 — Advanced RAG
-*Skill: retrieval quality.*
-- Chunking: token-based, larger (800–1000 tokens) with overlap, or parent-child chunks; clean headers/footers.
-- Hybrid search: BM25 + FAISS via `EnsembleRetriever` (Reciprocal Rank Fusion).
-- Reranker: retrieve top-20, rerank with a cross-encoder (`BAAI/bge-reranker-base`) → keep 4. This makes the diagram's "Ranked Results" real.
-- Better embeddings: try `BAAI/bge-small-en-v1.5` or a biomedical model; compare with eval.
-- Query rewriting / multi-query; conversational (history-aware) retriever for follow-ups.
-- Streaming token output in the UI.
+*Skill: retrieval quality.* Split into small parts so each is one branch/PR.
+
+### 2A — Hybrid search + reranking ✅
+- ✅ BM25 keyword retriever (`rank-bm25`) over the same chunks FAISS holds, with a lowercase word tokenizer.
+- ✅ `EnsembleRetriever` fuses BM25 + FAISS with Reciprocal Rank Fusion (10 candidates each).
+- ✅ Cross-encoder reranker `cross-encoder/ms-marco-MiniLM-L-6-v2` keeps the best 3. This is the draw.io "Ranked Results" box done properly.
+- ✅ `naive` / `advanced` toggle (`RETRIEVAL_MODE` in `.env`, selectbox in the UI) so the baseline stays comparable.
+- ✅ `compare_retrieval.py`: side-by-side retrieval check with no LLM cost.
+- Finding: clearly better on exact terms (drug names, abbreviations), about the same on easy questions, roughly +0.3 s per query. Needs Stage 3 to prove it.
+
+### 2B — Conversational RAG + streaming ⏭️ next
+- History-aware retriever (`create_history_aware_retriever`): the LLM rewrites a follow-up ("what causes it?") into a standalone question before retrieval.
+- Pass recent chat history to the answer prompt (`MessagesPlaceholder`), capped at the last N turns.
+- Stream tokens to the UI (`chain.stream` + `st.write_stream`).
+
+### 2C — Chunking & embeddings (after Stage 3, so it's measured)
+- Chunking: token-based, larger (≈800–1000 tokens) with overlap, or parent-child chunks; strip page headers/footers and fix hyphenation.
+- Better embeddings: `BAAI/bge-small-en-v1.5` or a biomedical model. Requires rebuilding the FAISS index.
+- Optional: query rewriting / multi-query / HyDE, a stronger reranker (`BAAI/bge-reranker-base`).
 
 ## Stage 3 — Measure everything
 *Skill: evals — what separates demos from products.*
-- Golden dataset: 50–100 Q/A pairs with expected source pages (hand-written + LLM-generated, human-checked).
-- Metrics with **RAGAS** or an LLM-as-judge: faithfulness, answer relevancy, context precision/recall; plus latency and cost per query.
-- Retrieval metrics: hit-rate@k, MRR.
+- Golden dataset: 50–100 Q/A pairs with expected source pages (hand-written + LLM-generated, human-checked). Include questions *not* in the book (expected: "I don't know").
+- Retrieval metrics first (cheap, no LLM): hit-rate@k and MRR, naive vs advanced. Grow `compare_retrieval.py` into this.
+- Answer metrics with **RAGAS** or an LLM-as-judge: faithfulness, answer relevancy, context precision/recall; plus latency and cost per query.
 - Tracing: LangSmith or Langfuse to inspect every prompt/retrieval.
-- A `make eval` / `python -m eval.run` command; run it in CI on every PR.
+- A single command (`python -m eval.run`) that CI runs on every PR.
 
 ## Stage 4 — Production engineering
 *Skill: software architecture & ops.*
@@ -51,7 +75,7 @@ app/
 tests/
 eval/
 ```
-- Persistent vector DB: **Qdrant** / pgvector / Chroma (replaces pickled FAISS; supports filters, updates, multi-collection).
+- Persistent vector DB: **Qdrant** / pgvector / Chroma (replaces pickled FAISS and the `docstore._dict` access BM25 uses; supports filters, updates, native hybrid search).
 - Document upload + background ingestion (dedupe by hash, incremental indexing).
 - Docker + docker-compose (api, ui, vectordb); GitHub Actions: lint (ruff), type-check, tests, eval.
 - Structured logging, error handling, retries/timeouts, rate limiting, response caching.
@@ -68,5 +92,5 @@ eval/
 
 ## Portfolio tips
 - A great README with an architecture diagram, demo GIF, and eval results table (before/after each stage).
-- Write short ADRs ("why Qdrant over FAISS") — interviewers love seeing trade-off reasoning.
-- Small, frequent commits with meaningful messages.
+- Write short ADRs ("why Qdrant over FAISS"). Interviewers love seeing trade-off reasoning.
+- Small, frequent commits with meaningful messages; paste evidence (e.g. `compare_retrieval.py` output) into PRs.

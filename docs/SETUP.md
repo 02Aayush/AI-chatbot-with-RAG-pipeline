@@ -38,9 +38,9 @@ python -m pip install --upgrade pip
 pip install -r requirements.txt
 ```
 *Why:* `requirements.txt` pins every version (LangChain 0.3 stack, FAISS, sentence-transformers,
-torch, plus the new `langchain-groq` and `langchain-anthropic`). Pinning = reproducible; the code
+torch, `langchain-groq`, `langchain-anthropic`, `streamlit`, `rank-bm25`). Pinning = reproducible; the code
 was written against these APIs. Expect a few minutes — torch is the big one.
-**Don't** upgrade to LangChain 1.x yet: `RetrievalQA` moved out of `langchain.chains` there.
+**Don't** upgrade to LangChain 1.x yet: `create_retrieval_chain`, `EnsembleRetriever` and friends moved to `langchain-classic` there.
 
 Optional, smaller CPU-only torch (skip if the normal install worked):
 ```bash
@@ -67,23 +67,35 @@ python create_memory_for_llm.py
 `vectorstore/db_faiss` is already built and committed. On CPU this takes several minutes
 (embedding ~7,000 chunks). First run downloads the MiniLM model (~90 MB) to your HF cache.
 
-## 7. Ask a question
+## 7. Chat in the browser
+```bash
+streamlit run medibot.py
+```
+Opens <http://localhost:8501>. The sidebar has the **LLM provider** and **Retrieval** (`advanced` / `naive`)
+pickers and a **Clear chat** button. Try:
+- `What are the symptoms of diabetes?` → answer + a **Sources** expander (pages 436–437)
+- `What does ACE inhibitor do?` → compare `naive` vs `advanced` sources
+- `What is a neural network?` (not in a medical encyclopedia → "I don't know based on the encyclopedia")
+
+The first `advanced` question downloads the reranker model (~90 MB). A Windows "symlinks / Developer Mode"
+warning or an `hf_xet` notice is harmless.
+
+## 8. Terminal version and retrieval check
 ```bash
 python connect_memory_with_llm.py
 ```
-You'll see `Using LLM provider: groq`, then a prompt. Try:
-- `What are the symptoms of diabetes?`
-- `How is tuberculosis transmitted?`
-- `What is a neural network?` (not in a medical encyclopedia → should answer "I don't know")
+An interactive loop: prints `ANSWER` and `SOURCES` (file, page) for each question; type `exit` to stop.
+```bash
+python compare_retrieval.py "What does ACE inhibitor do?"
+```
+Shows naive vs advanced retrieved pages side by side, with timings. No LLM call, so no API cost.
 
-You get `RESULT:` (the answer) and `SOURCE DOCUMENTS:` (the 3 chunks it used, with page metadata).
-
-## 8. Switch to Claude
-In `.env` set:
+## 9. Switch to Claude
+Pick `claude` in the UI sidebar, or in `.env` set:
 ```
 LLM_PROVIDER=claude
 ```
-and run step 7 again. Ask the same questions and compare answers. `CLAUDE_MODEL` defaults to
+and run the terminal version again. Ask the same questions and compare answers. `CLAUDE_MODEL` defaults to
 `claude-opus-5-5` (most capable); set `CLAUDE_MODEL=claude-sonnet-5-5` or `claude-haiku-4-5`
 for cheaper runs. Set `LLM_PROVIDER=groq` to go back.
 
