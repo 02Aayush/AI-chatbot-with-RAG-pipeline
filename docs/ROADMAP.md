@@ -17,10 +17,13 @@ flowchart LR
 | Tag | Stage | Branch | Status |
 |---|---|---|---|
 | `v0.1-naive-rag` | Naive RAG (CLI), Groq/Claude switch, docs | — | ✅ done |
-| `v0.2-naive-rag-ui` | Stage 1: Streamlit UI, `rag_core.py` refactor, citations | `feat/streamlit-ui` | ✅ done |
-| `v0.3-hybrid-rerank` | Stage 2A: BM25 + FAISS hybrid, cross-encoder rerank | `feat/hybrid-rerank` | ✅ code done (tag after merge) |
+| `v0.2-naive-rag-ui` | Stage 1: Streamlit UI, `rag_core.py` refactor, citations | `feat/streamlit-ui` (PR #1, deleted) | ✅ done |
+| `v0.3-hybrid-rerank` | Stage 2A: BM25 + FAISS hybrid, cross-encoder rerank | `feat/hybrid-rerank` (PR #2, deleted) | ✅ done |
 | `v0.4-conversational` | Stage 2B: follow-up questions, streaming | `feat/conversational` | ⏭️ next |
 | `v0.5-eval` | Stage 3: golden set + metrics | `feat/eval` | planned |
+
+Run any earlier stage from its tag: `git checkout v0.2-naive-rag-ui` (look/run only), then
+`git checkout main` to come back. To change old code, branch from the tag: `git checkout -b <name> <tag>`.
 
 ## Stage 1 — Finish the drawn architecture (Phase 3) ✅
 *Skill: building a usable LLM app.*
